@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🖥️</text></svg>">
+<title>Laboratorio de Computación · Simulador concurrente</title>
+<style>
+:root {
+  --bg: #0b1120; --card: #131c2e; --card2: #1a2540; --borde: #26324d;
+  --texto: #e2e8f0; --suave: #8b98b3; --acento: #6366f1; --acento2: #22d3ee;
+  --ok: #22c55e; --rechazo: #f59e0b; --carrera: #ef4444;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; background: radial-gradient(1200px 600px at 10% -10%, #1e1b4b 0%, transparent 60%), radial-gradient(900px 500px at 110% 10%, #083344 0%, transparent 60%), var(--bg); color: var(--texto); min-height: 100vh; }
+header { padding: 28px 40px 10px; }
+.marca { display: flex; align-items: center; gap: 14px; }
+.logo { width: 46px; height: 46px; border-radius: 12px; background: linear-gradient(135deg, var(--acento), var(--acento2)); display: grid; place-items: center; font-size: 22px; box-shadow: 0 8px 24px #6366f155; }
+h1 { margin: 0; font-size: 24px; letter-spacing: .3px; }
+.sub { color: var(--suave); font-size: 14px; margin-top: 3px; }
+main { padding: 16px 40px 40px; max-width: 1400px; margin: auto; }
+.card { background: linear-gradient(180deg, var(--card2), var(--card)); border: 1px solid var(--borde); border-radius: 16px; padding: 20px; margin-bottom: 20px; box-shadow: 0 10px 30px #0006; }
+.card h2 { margin: 0 0 14px; font-size: 15px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--suave); font-weight: 600; }
+.versiones { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.version { background: #0f172a; border: 1px solid var(--borde); border-radius: 12px; padding: 14px; cursor: pointer; transition: .2s; }
+.version:hover { border-color: var(--acento); transform: translateY(-2px); }
+.version.activo { border-color: var(--acento2); background: linear-gradient(135deg, #312e81aa, #0e7490aa); box-shadow: 0 0 0 1px var(--acento2), 0 8px 24px #22d3ee33; }
+.version .num { font-size: 12px; color: var(--suave); }
+.version .nom { font-weight: 600; margin: 4px 0 8px; font-size: 14px; }
+.tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; margin-right: 4px; background: #1e293b; color: var(--suave); border: 1px solid var(--borde); }
+.tag.lock { color: #86efac; border-color: #166534; }
+.tag.nolock { color: #fca5a5; border-color: #7f1d1d; }
+.controles { display: flex; gap: 26px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
+.control label { display: block; font-size: 12px; color: var(--suave); margin-bottom: 6px; }
+.control input[type=number] { width: 80px; background: #0f172a; border: 1px solid var(--borde); color: var(--texto); padding: 8px 10px; border-radius: 8px; font-size: 15px; }
+.control input[type=range] { width: 160px; accent-color: var(--acento2); }
+#ejecutar { margin-left: auto; padding: 12px 30px; font-size: 15px; font-weight: 700; color: #fff; border: none; border-radius: 10px; cursor: pointer; background: linear-gradient(135deg, var(--acento), var(--acento2)); box-shadow: 0 8px 24px #6366f155; transition: .2s; }
+#ejecutar:hover { transform: translateY(-2px); }
+#ejecutar:disabled { opacity: .5; cursor: wait; transform: none; }
+.grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
+.terminal { background: #05070d; border: 1px solid #1f2937; border-radius: 12px; overflow: hidden; }
+.terminal .barra { background: #111827; padding: 9px 14px; display: flex; gap: 7px; align-items: center; }
+.terminal .barra i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.terminal .barra span { margin-left: 10px; color: var(--suave); font-size: 12px; font-family: Consolas, monospace; }
+#consola { height: 430px; overflow-y: auto; padding: 14px 16px; font-family: "Cascadia Code", Consolas, monospace; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; color: #cbd5e1; }
+#consola .titulo { color: var(--acento2); }
+#consola .ok { color: #4ade80; }
+#consola .rechazo { color: #fbbf24; }
+#consola .carrera { color: #f87171; font-weight: 700; }
+#consola .final { color: #f8fafc; }
+#consola .prompt { color: #64748b; }
+#consola span { animation: aparecer .25s ease; }
+@keyframes aparecer { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; } }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+.stat { background: #0f172a; border: 1px solid var(--borde); border-radius: 12px; padding: 12px; text-align: center; }
+.stat b { display: block; font-size: 26px; }
+.stat small { color: var(--suave); font-size: 12px; }
+.stat.ok b { color: var(--ok); } .stat.rechazo b { color: var(--rechazo); } .stat.carrera b { color: var(--carrera); }
+#versionActual { font-size: 13px; color: var(--acento2); margin-bottom: 10px; min-height: 18px; }
+#lab { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
+.pc { background: #0f172a; border: 1px solid var(--borde); border-radius: 12px; padding: 12px 8px; text-align: center; transition: .3s; }
+.pc .icono { font-size: 28px; }
+.pc .id { font-size: 12px; color: var(--suave); }
+.pc .dueno { font-size: 13px; font-weight: 600; margin-top: 3px; }
+.pc.ocupada { border-color: var(--ok); box-shadow: 0 0 16px #22c55e44; }
+.pc.choque { border-color: var(--carrera); box-shadow: 0 0 18px #ef444477; animation: sacudir .35s; }
+@keyframes sacudir { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.contador { text-align: center; padding: 18px; background: #0f172a; border: 1px solid var(--borde); border-radius: 12px; }
+.contador b { font-size: 54px; display: block; transition: .3s; }
+.contador.negativo { border-color: var(--carrera); box-shadow: 0 0 18px #ef444466; }
+.contador.negativo b { color: var(--carrera); }
+.vacio { color: var(--suave); font-size: 13px; text-align: center; padding: 30px 0; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; overflow: hidden; border-radius: 10px; border: 1px solid var(--borde); }
+th { background: #1e293b; color: var(--suave); text-align: left; padding: 9px 10px; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
+td { padding: 8px 10px; border-top: 1px solid var(--borde); }
+tr.ok td:nth-child(5) { color: #4ade80; } tr.rechazo td:nth-child(5) { color: #fbbf24; }
+tr.carrera { background: #ef44441a; } tr.carrera td:nth-child(5) { color: #f87171; font-weight: 700; }
+.pie { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; margin-top: 12px; font-size: 13px; color: var(--suave); }
+.pie code { background: #0f172a; border: 1px solid var(--borde); padding: 3px 8px; border-radius: 6px; color: var(--texto); font-size: 12px; }
+.badge { padding: 4px 12px; border-radius: 99px; font-weight: 700; font-size: 12px; }
+.badge.integro { background: #14532d; color: #86efac; } .badge.corrupto { background: #7f1d1d; color: #fecaca; }
+.barras .fila { display: grid; grid-template-columns: 300px 1fr 110px; gap: 12px; align-items: center; margin-bottom: 10px; font-size: 13px; }
+.barras .pista { background: #0f172a; border-radius: 99px; height: 12px; overflow: hidden; border: 1px solid var(--borde); }
+.barras .relleno { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #f97316, var(--carrera)); transition: width .8s; }
+.explicacion { margin-top: 14px; padding: 12px 16px; border-radius: 10px; background: #0f172a; border-left: 4px solid var(--acento2); font-size: 14px; line-height: 1.5; color: #cbd5e1; }
+.explicacion b { color: var(--texto); }
+.leyenda { display: flex; gap: 16px; font-size: 12px; color: var(--suave); margin-bottom: 10px; }
+.leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.rango { display: flex; justify-content: space-between; font-size: 11px; color: var(--suave); }
+.error { color: #fca5a5; }
+@media (max-width: 1000px) { .grid, .versiones { grid-template-columns: 1fr; } .barras .fila { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="marca">
+    <div class="logo">🖥️</div>
+    <div>
+      <h1>Laboratorio de Computación</h1>
+      <div class="sub">Simulador concurrente · UCOM418_81 Sistemas Operativos · Eddy Lima y José Troya</div>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="card">
+    <h2>Configuración</h2>
+    <div class="versiones" id="versiones">
+      {% for nombre in nombres %}
+      <div class="version" data-v="{{ loop.index0 }}">
+        <div class="num">Versión {{ loop.index }}</div>
+        <div class="nom">{{ nombre }}</div>
+        <span class="tag">{{ "Entero" if loop.index0 < 2 else "Diccionario" }}</span>
+        <span class="tag {{ 'lock' if loop.index0 in [1, 3] else 'nolock' }}">{{ "Lock" if loop.index0 in [1, 3] else "Sin Lock" }}</span>
+      </div>
+      {% endfor %}
+      <div class="version activo" data-v="todas">
+        <div class="num">Opción 5</div>
+        <div class="nom">Comparar las 4 versiones</div>
+        <span class="tag">Resumen</span>
+      </div>
+    </div>
+    <div class="explicacion" id="explicacion"></div>
+    <div class="controles">
+      <div class="control"><label>Hilos (estudiantes)</label><input type="number" id="hilos" min="2" max="30" value="4"></div>
+      <div class="control"><label>Computadoras</label><input type="number" id="pcs" min="1" max="10" value="2"></div>
+      <div class="control"><label>Velocidad de reproducción</label><input type="range" id="velocidad" min="0" max="580" value="300"><div class="rango"><span>Lenta</span><span>Rápida</span></div></div>
+      <button id="ejecutar">▶ Ejecutar simulación</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Salida de la ejecución</h2>
+      <div class="leyenda"><span><i style="background:var(--ok)"></i>OK</span><span><i style="background:var(--rechazo)"></i>Rechazado (no hay PCs)</span><span><i style="background:var(--carrera)"></i>Condición de carrera</span></div>
+      <div class="terminal">
+        <div class="barra"><i style="background:#ef4444"></i><i style="background:#f59e0b"></i><i style="background:#22c55e"></i><span>python main.py</span></div>
+        <div id="consola"><span class="prompt">$ Elija una versión y pulse Ejecutar simulación...</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Laboratorio en vivo</h2>
+      <div class="stats">
+        <div class="stat ok"><b id="nOk">0</b><small>Operaciones OK</small></div>
+        <div class="stat rechazo"><b id="nRechazo">0</b><small>Rechazos</small></div>
+        <div class="stat carrera"><b id="nCarrera">0</b><small>Carreras</small></div>
+      </div>
+      <div id="versionActual"></div>
+      <div id="lab"><div class="vacio">Aquí se verá el estado del recurso compartido en cada paso.</div></div>
+    </div>
+  </div>
+
+  <div id="resultados"></div>
+</main>
+
+<script>
+let version = "todas";
+const explicaciones = {
+  "0": "<b>Básico sin sincronización.</b> El recurso es un entero <code>computadoras_disponibles</code> sin Lock. Varios hilos ven PCs libres al mismo tiempo y todos reservan: <b>espere ver el contador en negativo y líneas en rojo</b>.",
+  "1": "<b>Básico con Lock.</b> El mismo entero, pero la sección crítica está dentro de <code>with self.lock</code>. Los hilos entran de uno en uno: <b>solo reservan los que alcanzan PC y el resto es rechazado</b>.",
+  "2": "<b>Complejo sin Lock.</b> El recurso es el diccionario <code>estado_computadoras</code> sin Lock. Los hilos ven la misma PC libre y se sobrescriben: <b>espere ver la PC en rojo cambiando de dueño</b>.",
+  "3": "<b>Complejo con Lock.</b> El mismo diccionario protegido con <code>with self.lock</code>. Cada PC queda con un solo dueño y su hora de inicio: <b>todo en verde o amarillo, cero carreras</b>.",
+  "todas": "<b>Comparar las 4 versiones.</b> Ejecuta las cuatro con los mismos hilos y PCs, una tras otra. Al final, un <b>gráfico de barras</b> compara cuántas carreras tuvo cada una."
+};
+const mostrarExplicacion = () => document.getElementById("explicacion").innerHTML = explicaciones[version];
+const $ = id => document.getElementById(id);
+const consola = $("consola"), lab = $("lab"), resultadosDiv = $("resultados");
+const contadores = {ok: 0, rechazo: 0, carrera: 0};
+
+document.querySelectorAll(".version").forEach(v => v.onclick = () => {
+  document.querySelectorAll(".version").forEach(x => x.classList.remove("activo"));
+  v.classList.add("activo");
+  version = v.dataset.v;
+  mostrarExplicacion();
+});
+mostrarExplicacion();
+
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+const pausa = () => esperar(600 - $("velocidad").value);
+const tipo = res => res.startsWith("CARRERA") ? "carrera" : (res.startsWith("obtuvo") || res.startsWith("liberó") ? "ok" : "rechazo");
+
+function linea(texto, clase) {
+  const s = document.createElement("span");
+  s.className = clase || "";
+  s.textContent = texto + "\n";
+  consola.appendChild(s);
+  consola.scrollTop = consola.scrollHeight;
+}
+
+function contar(t) {
+  contadores[t]++;
+  $("nOk").textContent = contadores.ok;
+  $("nRechazo").textContent = contadores.rechazo;
+  $("nCarrera").textContent = contadores.carrera;
+}
+
+function dibujarLab(estado, resultado, total) {
+  const choque = resultado && resultado.startsWith("CARRERA");
+  if (estado.startsWith("Disponibles=")) {
+    const n = parseInt(estado.split("=")[1]);
+    lab.style.display = "block";
+    lab.innerHTML = `<div class="contador ${n < 0 ? "negativo" : ""}"><b>${n}</b>
+      <small style="color:var(--suave)">computadoras_disponibles (total ${total})</small>
+      ${n < 0 ? '<div style="color:var(--carrera);margin-top:8px;font-weight:600">⚠ Sobreasignación: el contador es negativo</div>' : ""}</div>`;
+    return;
+  }
+  lab.style.display = "grid";
+  lab.innerHTML = estado.split(", ").map(par => {
+    const [pc, dueno] = par.split(":");
+    const ocupada = dueno !== "libre";
+    const enChoque = choque && resultado.includes(pc);
+    return `<div class="pc ${ocupada ? "ocupada" : ""} ${enChoque ? "choque" : ""}">
+      <div class="icono">${ocupada ? "🖥️" : "💤"}</div><div class="id">${pc}</div>
+      <div class="dueno" style="color:${ocupada ? "var(--ok)" : "var(--suave)"}">${ocupada ? dueno : "libre"}</div></div>`;
+  }).join("");
+}
+
+function tabla(r) {
+  const filas = r.eventos.map((e, i) =>
+    `<tr class="${tipo(e.resultado)}"><td>${i + 1}</td><td>${e.hilo}</td><td>${e.operacion}</td><td>${e.antes}</td><td>${e.resultado}</td><td>${e.despues}</td></tr>`).join("");
+  const clase = r.veredicto === "ÍNTEGRO" ? "integro" : "corrupto";
+  return `<div class="card"><h2>${r.nombre} · ${r.hilos} hilos · ${r.pcs} PCs</h2>
+    <table><tr><th>#</th><th>Hilo</th><th>Operación</th><th>Estado antes</th><th>Resultado</th><th>Estado después</th></tr>${filas}</table>
+    <div class="pie"><span>Estado final del recurso: <code>${r.estado_final}</code></span>
+    <span>Carreras detectadas: <b>${r.carreras}</b></span><span class="badge ${clase}">${r.veredicto}</span></div></div>`;
+}
+
+function comparacion(resultados) {
+  const max = Math.max(1, ...resultados.map(r => r.carreras));
+  const filas = resultados.map(r => `<div class="fila"><span>${r.nombre}</span>
+    <div class="pista"><div class="relleno" style="width:0" data-w="${r.carreras / max * 100}%"></div></div>
+    <span><b>${r.carreras}</b> &nbsp;<span class="badge ${r.veredicto === "ÍNTEGRO" ? "integro" : "corrupto"}">${r.veredicto}</span></span></div>`).join("");
+  resultadosDiv.insertAdjacentHTML("afterbegin", `<div class="card barras"><h2>Comparación · carreras detectadas por versión</h2>${filas}</div>`);
+  setTimeout(() => document.querySelectorAll(".relleno").forEach(b => b.style.width = b.dataset.w), 50);
+}
+
+$("ejecutar").onclick = async () => {
+  $("ejecutar").disabled = true;
+  consola.innerHTML = ""; resultadosDiv.innerHTML = "";
+  contadores.ok = contadores.rechazo = contadores.carrera = 0;
+  ["nOk", "nRechazo", "nCarrera"].forEach(id => $(id).textContent = 0);
+  const limitar = (id, min, max, def) => { let n = parseInt($(id).value); n = isNaN(n) ? def : Math.max(min, Math.min(max, n)); $(id).value = n; return n; };
+  const hilos = limitar("hilos", 2, 30, 4), pcs = limitar("pcs", 1, 10, 2);
+  const etiquetaVersion = version === "todas" ? "comparar las 4" : document.querySelector(`.version[data-v="${version}"] .nom`).textContent;
+  linea(`$ python main.py   # ${etiquetaVersion} · hilos: ${hilos} · PCs: ${pcs}`, "prompt");
+
+  let resultados;
+  try {
+    const resp = await fetch("/api/ejecutar", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({version, hilos, pcs})});
+    resultados = await resp.json();
+  } catch (err) {
+    linea("Error: no se pudo ejecutar la simulación. ¿Está corriendo python app.py?", "carrera");
+    $("ejecutar").disabled = false;
+    return;
+  }
+
+  for (const r of resultados) {
+    $("versionActual").textContent = "▶ " + r.nombre;
+    dibujarLab(r.eventos.length ? r.eventos[0].antes : "", null, r.pcs);
+    linea("\n" + "=".repeat(65), "titulo");
+    linea(` ${r.nombre} (${r.hilos} hilos, ${r.pcs} PCs)`, "titulo");
+    linea("=".repeat(65), "titulo");
+    for (const e of r.eventos) {
+      await pausa();
+      const t = tipo(e.resultado);
+      linea(`${r.etiqueta} ${e.hilo} | ${e.operacion} | antes: ${e.antes} | ${e.resultado} | después: ${e.despues}`, t);
+      contar(t);
+      dibujarLab(e.despues, e.resultado, r.pcs);
+    }
+    await pausa();
+    linea(`Estado final del recurso: ${r.estado_final}`, "final");
+    linea(`Carreras detectadas: ${r.carreras} -> ${r.veredicto}`, r.veredicto === "ÍNTEGRO" ? "ok" : "carrera");
+    resultadosDiv.insertAdjacentHTML("beforeend", tabla(r));
+    await pausa();
+  }
+
+  if (resultados.length > 1) {
+    linea("\n=== RESUMEN ===", "titulo");
+    resultados.forEach(r => linea(`${r.nombre.padEnd(40)} | carreras: ${r.carreras} | ${r.veredicto}`, r.veredicto === "ÍNTEGRO" ? "ok" : "carrera"));
+    comparacion(resultados);
+  }
+  $("versionActual").textContent = "✔ Simulación terminada";
+  $("ejecutar").disabled = false;
+};
+</script>
+</body>
+</html>

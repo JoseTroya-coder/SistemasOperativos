@@ -2,123 +2,207 @@ import threading
 import time
 import random
 
-class LaboratorioBasicoSinSync:
+
+class RecursoBasicoSinSync:
+    nombre = "BÁSICO SIN SINCRONIZACIÓN"
+    etiqueta = "[SIN SYNC]"
+    demora = 0.01
+
     def __init__(self, total_pcs):
+        self.total_pcs = total_pcs
         self.computadoras_disponibles = total_pcs
+        self.registro_pc = {}
+        self.carreras = []
+
+    def estado(self):
+        return f"Disponibles={self.computadoras_disponibles}"
 
     def reservar_pc(self, usuario_id):
+        antes = self.estado()
         if self.computadoras_disponibles > 0:
-            time.sleep(0.001)
+            pc_objetivo = f"PC_{self.computadoras_disponibles:02d}"
+            time.sleep(self.demora)
             self.computadoras_disponibles -= 1
-            print(f"[BASICO SIN SYNC] Usuario {usuario_id} reservó PC. Disponibles: {self.computadoras_disponibles}")
-            return True
-        else:
-            print(f"[BASICO SIN SYNC] Usuario {usuario_id} sin disponibilidad.")
-            return False
+            duenos = [u for u, pc in list(self.registro_pc.items()) if pc == pc_objetivo]
+            self.registro_pc[usuario_id] = pc_objetivo
+            resultado = f"obtuvo {pc_objetivo}"
+            if duenos or self.computadoras_disponibles < 0:
+                resultado = f"CARRERA: {pc_objetivo} también es de {', '.join(duenos) or '?'}"
+                self.carreras.append(usuario_id)
+            print(f"{self.etiqueta} {usuario_id} | RESERVAR | antes: {antes} | {resultado} | después: {self.estado()}")
+            return pc_objetivo
+        print(f"{self.etiqueta} {usuario_id} | RESERVAR | antes: {antes} | sin disponibilidad | después: {self.estado()}")
+        return None
 
     def liberar_pc(self, usuario_id):
-        self.computadoras_disponibles += 1
-        print(f"[BASICO SIN SYNC] Usuario {usuario_id} liberó PC. Disponibles: {self.computadoras_disponibles}")
+        antes = self.estado()
+        if usuario_id in self.registro_pc:
+            pc_lib = self.registro_pc.pop(usuario_id)
+            self.computadoras_disponibles += 1
+            print(f"{self.etiqueta} {usuario_id} | LIBERAR  | antes: {antes} | liberó {pc_lib} | después: {self.estado()}")
+
+    def estado_final(self):
+        return f"computadoras_disponibles={self.computadoras_disponibles}, registro_pc={self.registro_pc}"
 
 
-class LaboratorioBasicoSincronizado:
+class RecursoBasicoSincronizado(RecursoBasicoSinSync):
+    nombre = "BÁSICO SINCRONIZADO CON MUTEX (Lock)"
+    etiqueta = "[BASICO SINC]"
+    demora = 0.005
+
     def __init__(self, total_pcs):
-        self.computadoras_disponibles = total_pcs
+        super().__init__(total_pcs)
         self.lock = threading.Lock()
 
     def reservar_pc(self, usuario_id):
         with self.lock:
-            if self.computadoras_disponibles > 0:
-                time.sleep(0.001)
-                self.computadoras_disponibles -= 1
-                print(f"[BASICO SINC] Usuario {usuario_id} reservó PC. Disponibles: {self.computadoras_disponibles}")
-                return True
-            else:
-                print(f"[BASICO SINC] Usuario {usuario_id} sin disponibilidad.")
-                return False
+            return super().reservar_pc(usuario_id)
 
     def liberar_pc(self, usuario_id):
         with self.lock:
-            self.computadoras_disponibles += 1
-            print(f"[BASICO SINC] Usuario {usuario_id} liberó PC. Disponibles: {self.computadoras_disponibles}")
+            super().liberar_pc(usuario_id)
 
 
 class LaboratorioManager:
+    nombre = "COMPLEJO SIN LOCK"
+    etiqueta = "[COMPLEJO SIN SYNC]"
+
     def __init__(self, lista_pcs):
         self.estado_computadoras = {
             pc: {"estado": "disponible", "usuario_id": None, "tiempo_inicio": None}
             for pc in lista_pcs
         }
         self.lock = threading.Lock()
+        self.carreras = []
+
+    def estado(self):
+        return ", ".join(f"{pc}:{d['usuario_id'] or 'libre'}" for pc, d in self.estado_computadoras.items())
+
+    def asignar_computadora(self, usuario_id):
+        antes = self.estado()
+        for pc_id, datos in self.estado_computadoras.items():
+            if datos["estado"] == "disponible":
+                time.sleep(0.01)
+                usuario_previo = datos["usuario_id"]
+                datos["estado"] = "ocupado"
+                datos["usuario_id"] = usuario_id
+                datos["tiempo_inicio"] = time.time()
+                resultado = f"obtuvo {pc_id}"
+                if usuario_previo is not None:
+                    resultado = f"CARRERA: sobrescribió a {usuario_previo} en {pc_id}"
+                    self.carreras.append(usuario_id)
+                print(f"{self.etiqueta} {usuario_id} | ASIGNAR  | antes: {antes} | {resultado} | después: {self.estado()}")
+                return pc_id
+        print(f"{self.etiqueta} {usuario_id} | ASIGNAR  | antes: {antes} | no hay estaciones libres | después: {self.estado()}")
+        return None
+
+    def liberar_computadora(self, pc_id, usuario_id):
+        antes = self.estado()
+        datos = self.estado_computadoras[pc_id]
+        if datos["usuario_id"] == usuario_id:
+            datos["estado"] = "disponible"
+            datos["usuario_id"] = None
+            datos["tiempo_inicio"] = None
+            resultado = f"liberó {pc_id}"
+        else:
+            resultado = f"CARRERA: {pc_id} ya no era suya"
+            self.carreras.append(usuario_id)
+        print(f"{self.etiqueta} {usuario_id} | LIBERAR  | antes: {antes} | {resultado} | después: {self.estado()}")
+
+    def estado_final(self):
+        return self.estado_computadoras
+
+
+class LaboratorioManagerSincronizado(LaboratorioManager):
+    nombre = "COMPLEJO SINCRONIZADO CON MUTEX (Lock)"
+    etiqueta = "[COMPLEJO SINC]"
 
     def asignar_computadora(self, usuario_id):
         with self.lock:
-            for pc_id, datos in self.estado_computadoras.items():
-                if datos["estado"] == "disponible":
-                    time.sleep(0.001)
-                    datos["estado"] = "ocupado"
-                    datos["usuario_id"] = usuario_id
-                    datos["tiempo_inicio"] = time.time()
-                    print(f"[COMPLEJO SINC] Usuario {usuario_id} asignado a {pc_id}.")
-                    return pc_id
-        
-        print(f"[COMPLEJO SINC] Usuario {usuario_id}: No hay estaciones libres.")
-        return None
+            return super().asignar_computadora(usuario_id)
 
-    def liberar_computadora(self, pc_id):
+    def liberar_computadora(self, pc_id, usuario_id):
         with self.lock:
-            if pc_id in self.estado_computadoras and self.estado_computadoras[pc_id]["estado"] == "ocupado":
-                usuario_previo = self.estado_computadoras[pc_id]["usuario_id"]
-                self.estado_computadoras[pc_id]["estado"] = "disponible"
-                self.estado_computadoras[pc_id]["usuario_id"] = None
-                self.estado_computadoras[pc_id]["tiempo_inicio"] = None
-                print(f"[COMPLEJO SINC] Terminal {pc_id} liberada (usuario previo: {usuario_previo}).")
-                return True
-        return False
+            super().liberar_computadora(pc_id, usuario_id)
 
 
 class UsuarioThread(threading.Thread):
-    def __init__(self, usuario_id, gestor_lab, modo="complejo"):
+    def __init__(self, usuario_id, recurso, modo="basico", demora_inicial=None):
         super().__init__()
         self.id_usuario = usuario_id
-        self.gestor_lab = gestor_lab
+        self.recurso = recurso
         self.modo = modo
+        self.demora_inicial = demora_inicial
 
     def run(self):
-        time.sleep(random.uniform(0.01, 0.03))
-        
-        if self.modo == "basico_sin" or self.modo == "basico_sinc":
-            if self.gestor_lab.reservar_pc(self.id_usuario):
-                time.sleep(0.05)
-                self.gestor_lab.liberar_pc(self.id_usuario)
+        if self.demora_inicial is not None:
+            time.sleep(self.demora_inicial)
+        else:
+            time.sleep(random.uniform(0.005, 0.03))
+
+        if self.modo == "basico":
+            pc = self.recurso.reservar_pc(self.id_usuario)
+            if pc:
+                time.sleep(random.uniform(0.02, 0.05))
+                self.recurso.liberar_pc(self.id_usuario)
         elif self.modo == "complejo":
-            pc_asignada = self.gestor_lab.asignar_computadora(self.id_usuario)
+            pc_asignada = self.recurso.asignar_computadora(self.id_usuario)
             if pc_asignada:
-                time.sleep(0.05)
-                self.gestor_lab.liberar_computadora(pc_asignada)
+                time.sleep(random.uniform(0.02, 0.05))
+                self.recurso.liberar_computadora(pc_asignada, self.id_usuario)
+
+
+VERSIONES = [
+    (RecursoBasicoSinSync, "basico"),
+    (RecursoBasicoSincronizado, "basico"),
+    (LaboratorioManager, "complejo"),
+    (LaboratorioManagerSincronizado, "complejo"),
+]
+
+
+def ejecutar(opcion, hilos, pcs):
+    clase, modo = VERSIONES[opcion]
+    recurso = clase(pcs) if modo == "basico" else clase([f"PC_{i:02d}" for i in range(1, pcs + 1)])
+    print("\n" + "=" * 65)
+    print(f" {clase.nombre} ({hilos} hilos, {pcs} PCs)")
+    print("=" * 65)
+    usuarios = [UsuarioThread(f"Est_{i}", recurso, modo=modo, demora_inicial=0.01) for i in range(hilos)]
+    for u in usuarios:
+        u.start()
+    for u in usuarios:
+        u.join()
+    print("Estado final del recurso:", recurso.estado_final())
+    veredicto = "ÍNTEGRO" if not recurso.carreras else "CORRUPTO"
+    print(f"Carreras detectadas: {len(recurso.carreras)} -> {veredicto}")
+    return clase.nombre, len(recurso.carreras), veredicto
+
+
+def pedir(mensaje, actual):
+    valor = input(f"{mensaje} [{actual}]: ").strip()
+    return int(valor) if valor.isdigit() and int(valor) > 0 else actual
 
 
 if __name__ == "__main__":
-    print("="*60)
-    print(" 1. PRUEBA BÁSICA - SIN SINCRONIZACIÓN")
-    print("="*60)
-    lab_sin_sync = LaboratorioBasicoSinSync(total_pcs=2)
-    hilos_1 = [UsuarioThread(f"Est_{i}", lab_sin_sync, modo="basico_sin") for i in range(5)]
-    for h in hilos_1: h.start()
-    for h in hilos_1: h.join()
-
-    print("\n" + "="*60)
-    print(" 2. PRUEBA BÁSICA - SINCRONIZADA CON MUTEX (Lock)")
-    print("="*60)
-    lab_basico_sync = LaboratorioBasicoSincronizado(total_pcs=2)
-    hilos_2 = [UsuarioThread(f"Est_{i}", lab_basico_sync, modo="basico_sinc") for i in range(5)]
-    for h in hilos_2: h.start()
-    for h in hilos_2: h.join()
-
-    print("\n" + "="*60)
-    print(" 3. PRUEBA COMPLEJA - SINCRONIZADA (Diccionario con Metadatos)")
-    print("="*60)
-    lab_complejo = LaboratorioManager(["PC_01", "PC_02"])
-    hilos_3 = [UsuarioThread(f"Alumno_{i}", lab_complejo, modo="complejo") for i in range(5)]
-    for h in hilos_3: h.start()
-    for h in hilos_3: h.join()
+    hilos, pcs = 3, 1
+    while True:
+        print(f"\n--- LABORATORIO DE COMPUTACIÓN ({hilos} hilos, {pcs} PCs) ---")
+        print("1. Básico sin sincronización")
+        print("2. Básico sincronizado con Lock")
+        print("3. Complejo sin Lock")
+        print("4. Complejo sincronizado con Lock")
+        print("5. Comparar las 4 versiones")
+        print("6. Configurar hilos y PCs")
+        print("0. Salir")
+        opcion = input("Opción: ").strip()
+        if opcion in ("1", "2", "3", "4"):
+            ejecutar(int(opcion) - 1, hilos, pcs)
+        elif opcion == "5":
+            resumen = [ejecutar(i, hilos, pcs) for i in range(4)]
+            print("\n=== RESUMEN ===")
+            for nombre, carreras, veredicto in resumen:
+                print(f"{nombre:<40} | carreras: {carreras} | {veredicto}")
+        elif opcion == "6":
+            hilos = max(2, pedir("Número de hilos", hilos))
+            pcs = pedir("Número de PCs", pcs)
+        elif opcion == "0":
+            break
