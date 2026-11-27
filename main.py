@@ -14,9 +14,10 @@ class RecursoBasicoSinSync:
         self.registro_pc = {}
         self.carreras = []
         self.eventos = []
+        self.t0 = time.time()
 
     def registrar(self, usuario_id, operacion, antes, resultado, despues):
-        self.eventos.append({"hilo": usuario_id, "operacion": operacion, "antes": antes, "resultado": resultado, "despues": despues})
+        self.eventos.append({"t": round((time.time() - self.t0) * 1000), "hilo": usuario_id, "operacion": operacion, "antes": antes, "resultado": resultado, "despues": despues})
         print(f"{self.etiqueta} {usuario_id} | {operacion} | antes: {antes} | {resultado} | después: {despues}")
 
     def estado(self):
@@ -31,8 +32,9 @@ class RecursoBasicoSinSync:
             duenos = [u for u, pc in list(self.registro_pc.items()) if pc == pc_objetivo]
             self.registro_pc[usuario_id] = pc_objetivo
             resultado = f"obtuvo {pc_objetivo}"
-            if duenos or self.computadoras_disponibles < 0:
-                resultado = f"CARRERA: {pc_objetivo} también es de {', '.join(duenos) or '?'}"
+            if self.computadoras_disponibles < 0:
+                detalle = f"{pc_objetivo} también es de {', '.join(duenos)}" if duenos else f"contador negativo ({self.computadoras_disponibles})"
+                resultado = f"CARRERA: {detalle}"
                 self.carreras.append(usuario_id)
             self.registrar(usuario_id, "RESERVAR", antes, resultado, self.estado())
             return pc_objetivo
@@ -80,9 +82,10 @@ class LaboratorioManager:
         self.lock = threading.Lock()
         self.carreras = []
         self.eventos = []
+        self.t0 = time.time()
 
     def registrar(self, usuario_id, operacion, antes, resultado, despues):
-        self.eventos.append({"hilo": usuario_id, "operacion": operacion, "antes": antes, "resultado": resultado, "despues": despues})
+        self.eventos.append({"t": round((time.time() - self.t0) * 1000), "hilo": usuario_id, "operacion": operacion, "antes": antes, "resultado": resultado, "despues": despues})
         print(f"{self.etiqueta} {usuario_id} | {operacion} | antes: {antes} | {resultado} | después: {despues}")
 
     def estado(self):
@@ -170,13 +173,16 @@ VERSIONES = [
 ]
 
 
-def ejecutar(opcion, hilos, pcs):
+def ejecutar(opcion, hilos, pcs, llegada="simultanea"):
     clase, modo = VERSIONES[opcion]
     recurso = clase(pcs) if modo == "basico" else clase([f"PC_{i:02d}" for i in range(1, pcs + 1)])
     print("\n" + "=" * 65)
     print(f" {clase.nombre} ({hilos} hilos, {pcs} PCs)")
     print("=" * 65)
-    usuarios = [UsuarioThread(f"Est_{i}", recurso, modo=modo, demora_inicial=0.01) for i in range(hilos)]
+    usuarios = [UsuarioThread(f"Est_{i}", recurso, modo=modo,
+                              demora_inicial=0.01 if llegada == "simultanea" else random.uniform(0, 0.1))
+                for i in range(hilos)]
+    recurso.t0 = time.time()
     for u in usuarios:
         u.start()
     for u in usuarios:
@@ -184,7 +190,7 @@ def ejecutar(opcion, hilos, pcs):
     print("Estado final del recurso:", recurso.estado_final())
     veredicto = "ÍNTEGRO" if not recurso.carreras else "CORRUPTO"
     print(f"Carreras detectadas: {len(recurso.carreras)} -> {veredicto}")
-    return {"nombre": clase.nombre, "etiqueta": clase.etiqueta, "hilos": hilos, "pcs": pcs, "eventos": recurso.eventos,
+    return {"nombre": clase.nombre, "etiqueta": clase.etiqueta, "hilos": hilos, "pcs": pcs, "llegada": llegada, "eventos": recurso.eventos,
             "estado_final": recurso.estado_final(), "carreras": len(recurso.carreras), "veredicto": veredicto}
 
 
@@ -194,26 +200,29 @@ def pedir(mensaje, actual):
 
 
 if __name__ == "__main__":
-    hilos, pcs = 3, 1
+    hilos, pcs, llegada = 3, 1, "simultanea"
     while True:
-        print(f"\n--- LABORATORIO DE COMPUTACIÓN ({hilos} hilos, {pcs} PCs) ---")
+        print(f"\n--- LABORATORIO DE COMPUTACIÓN ({hilos} hilos, {pcs} PCs, llegada {llegada}) ---")
         print("1. Básico sin sincronización")
         print("2. Básico sincronizado con Lock")
         print("3. Complejo sin Lock")
         print("4. Complejo sincronizado con Lock")
         print("5. Comparar las 4 versiones")
         print("6. Configurar hilos y PCs")
+        print("7. Cambiar llegada (simultánea / escalonada)")
         print("0. Salir")
         opcion = input("Opción: ").strip()
         if opcion in ("1", "2", "3", "4"):
-            ejecutar(int(opcion) - 1, hilos, pcs)
+            ejecutar(int(opcion) - 1, hilos, pcs, llegada)
         elif opcion == "5":
-            resumen = [ejecutar(i, hilos, pcs) for i in range(4)]
+            resumen = [ejecutar(i, hilos, pcs, llegada) for i in range(4)]
             print("\n=== RESUMEN ===")
             for r in resumen:
                 print(f"{r['nombre']:<40} | carreras: {r['carreras']} | {r['veredicto']}")
         elif opcion == "6":
             hilos = max(2, pedir("Número de hilos", hilos))
             pcs = pedir("Número de PCs", pcs)
+        elif opcion == "7":
+            llegada = "escalonada" if llegada == "simultanea" else "simultanea"
         elif opcion == "0":
             break

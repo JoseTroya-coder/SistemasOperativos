@@ -32,6 +32,7 @@ main { padding: 16px 40px 40px; max-width: 1400px; margin: auto; }
 .tag.nolock { color: #fca5a5; border-color: #7f1d1d; }
 .controles { display: flex; gap: 26px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
 .control label { display: block; font-size: 12px; color: var(--suave); margin-bottom: 6px; }
+.control select { background: #0f172a; border: 1px solid var(--borde); color: var(--texto); padding: 8px 10px; border-radius: 8px; font-size: 14px; }
 .control input[type=number] { width: 80px; background: #0f172a; border: 1px solid var(--borde); color: var(--texto); padding: 8px 10px; border-radius: 8px; font-size: 15px; }
 .control input[type=range] { width: 160px; accent-color: var(--acento2); }
 #ejecutar { margin-left: auto; padding: 12px 30px; font-size: 15px; font-weight: 700; color: #fff; border: none; border-radius: 10px; cursor: pointer; background: linear-gradient(135deg, var(--acento), var(--acento2)); box-shadow: 0 8px 24px #6366f155; transition: .2s; }
@@ -73,8 +74,8 @@ main { padding: 16px 40px 40px; max-width: 1400px; margin: auto; }
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; overflow: hidden; border-radius: 10px; border: 1px solid var(--borde); }
 th { background: #1e293b; color: var(--suave); text-align: left; padding: 9px 10px; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; }
 td { padding: 8px 10px; border-top: 1px solid var(--borde); }
-tr.ok td:nth-child(5) { color: #4ade80; } tr.rechazo td:nth-child(5) { color: #fbbf24; }
-tr.carrera { background: #ef44441a; } tr.carrera td:nth-child(5) { color: #f87171; font-weight: 700; }
+tr.ok td:nth-child(6) { color: #4ade80; } tr.rechazo td:nth-child(6) { color: #fbbf24; }
+tr.carrera { background: #ef44441a; } tr.carrera td:nth-child(6) { color: #f87171; font-weight: 700; }
 .pie { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; margin-top: 12px; font-size: 13px; color: var(--suave); }
 .pie code { background: #0f172a; border: 1px solid var(--borde); padding: 3px 8px; border-radius: 6px; color: var(--texto); font-size: 12px; }
 .badge { padding: 4px 12px; border-radius: 99px; font-weight: 700; font-size: 12px; }
@@ -123,6 +124,8 @@ tr.carrera { background: #ef44441a; } tr.carrera td:nth-child(5) { color: #f8717
     <div class="controles">
       <div class="control"><label>Hilos (estudiantes)</label><input type="number" id="hilos" min="2" max="30" value="4"></div>
       <div class="control"><label>Computadoras</label><input type="number" id="pcs" min="1" max="10" value="2"></div>
+      <div class="control"><label>Llegada de los estudiantes</label>
+        <select id="llegada"><option value="simultanea">Simultánea (mismo instante)</option><option value="escalonada">Escalonada (al azar, 0–100 ms)</option></select></div>
       <div class="control"><label>Velocidad de reproducción</label><input type="range" id="velocidad" min="0" max="580" value="300"><div class="rango"><span>Lenta</span><span>Rápida</span></div></div>
       <button id="ejecutar">▶ Ejecutar simulación</button>
     </div>
@@ -161,7 +164,11 @@ const explicaciones = {
   "3": "<b>Complejo con Lock.</b> El mismo diccionario protegido con <code>with self.lock</code>. Cada PC queda con un solo dueño y su hora de inicio: <b>todo en verde o amarillo, cero carreras</b>.",
   "todas": "<b>Comparar las 4 versiones.</b> Ejecuta las cuatro con los mismos hilos y PCs, una tras otra. Al final, un <b>gráfico de barras</b> compara cuántas carreras tuvo cada una."
 };
-const mostrarExplicacion = () => document.getElementById("explicacion").innerHTML = explicaciones[version];
+const notaLlegada = {
+  simultanea: "<br><b>Llegada simultánea:</b> todos los estudiantes piden PC en el mismo instante. Es el peor caso y se puede repetir siempre igual.",
+  escalonada: "<br><b>Llegada escalonada:</b> cada estudiante llega en un momento al azar (0 a 100 ms). La carrera solo ocurre si dos coinciden, así que puede variar entre ejecuciones; con más hilos aparece casi siempre."
+};
+const mostrarExplicacion = () => document.getElementById("explicacion").innerHTML = explicaciones[version] + notaLlegada[document.getElementById("llegada").value];
 const $ = id => document.getElementById(id);
 const consola = $("consola"), lab = $("lab"), resultadosDiv = $("resultados");
 const contadores = {ok: 0, rechazo: 0, carrera: 0};
@@ -172,6 +179,7 @@ document.querySelectorAll(".version").forEach(v => v.onclick = () => {
   version = v.dataset.v;
   mostrarExplicacion();
 });
+document.getElementById("llegada").onchange = mostrarExplicacion;
 mostrarExplicacion();
 
 const esperar = ms => new Promise(r => setTimeout(r, ms));
@@ -216,10 +224,10 @@ function dibujarLab(estado, resultado, total) {
 
 function tabla(r) {
   const filas = r.eventos.map((e, i) =>
-    `<tr class="${tipo(e.resultado)}"><td>${i + 1}</td><td>${e.hilo}</td><td>${e.operacion}</td><td>${e.antes}</td><td>${e.resultado}</td><td>${e.despues}</td></tr>`).join("");
+    `<tr class="${tipo(e.resultado)}"><td>${i + 1}</td><td>${e.t}</td><td>${e.hilo}</td><td>${e.operacion}</td><td>${e.antes}</td><td>${e.resultado}</td><td>${e.despues}</td></tr>`).join("");
   const clase = r.veredicto === "ÍNTEGRO" ? "integro" : "corrupto";
-  return `<div class="card"><h2>${r.nombre} · ${r.hilos} hilos · ${r.pcs} PCs</h2>
-    <table><tr><th>#</th><th>Hilo</th><th>Operación</th><th>Estado antes</th><th>Resultado</th><th>Estado después</th></tr>${filas}</table>
+  return `<div class="card"><h2>${r.nombre} · ${r.hilos} hilos · ${r.pcs} PCs · llegada ${r.llegada}</h2>
+    <table><tr><th>#</th><th>t (ms)</th><th>Hilo</th><th>Operación</th><th>Estado antes</th><th>Resultado</th><th>Estado después</th></tr>${filas}</table>
     <div class="pie"><span>Estado final del recurso: <code>${r.estado_final}</code></span>
     <span>Carreras detectadas: <b>${r.carreras}</b></span><span class="badge ${clase}">${r.veredicto}</span></div></div>`;
 }
@@ -241,12 +249,12 @@ $("ejecutar").onclick = async () => {
   const limitar = (id, min, max, def) => { let n = parseInt($(id).value); n = isNaN(n) ? def : Math.max(min, Math.min(max, n)); $(id).value = n; return n; };
   const hilos = limitar("hilos", 2, 30, 4), pcs = limitar("pcs", 1, 10, 2);
   const etiquetaVersion = version === "todas" ? "comparar las 4" : document.querySelector(`.version[data-v="${version}"] .nom`).textContent;
-  linea(`$ python main.py   # ${etiquetaVersion} · hilos: ${hilos} · PCs: ${pcs}`, "prompt");
+  linea(`$ python main.py   # ${etiquetaVersion} · hilos: ${hilos} · PCs: ${pcs} · llegada: ${$("llegada").value}`, "prompt");
 
   let resultados;
   try {
     const resp = await fetch("/api/ejecutar", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({version, hilos, pcs})});
+      body: JSON.stringify({version, hilos, pcs, llegada: $("llegada").value})});
     resultados = await resp.json();
   } catch (err) {
     linea("Error: no se pudo ejecutar la simulación. ¿Está corriendo python app.py?", "carrera");
@@ -263,7 +271,7 @@ $("ejecutar").onclick = async () => {
     for (const e of r.eventos) {
       await pausa();
       const t = tipo(e.resultado);
-      linea(`${r.etiqueta} ${e.hilo} | ${e.operacion} | antes: ${e.antes} | ${e.resultado} | después: ${e.despues}`, t);
+      linea(`${String(e.t).padStart(4)} ms ${r.etiqueta} ${e.hilo} | ${e.operacion} | antes: ${e.antes} | ${e.resultado} | después: ${e.despues}`, t);
       contar(t);
       dibujarLab(e.despues, e.resultado, r.pcs);
     }
